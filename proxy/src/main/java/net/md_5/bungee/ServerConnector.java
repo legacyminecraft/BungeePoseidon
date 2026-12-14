@@ -88,8 +88,11 @@ public class ServerConnector extends PacketHandler {
         bungee.getPluginManager().callEvent(event);
 
         synchronized (user.getSwitchMutex()) {
-            // Once again, first connection
-            user.setClientEntityId(login.getEntityId());
+            if (user.getServer() == null) {
+                // First connection: the client adopts this ID via the forwarded Packet1Login. On a server switch no
+                // login is sent, so the client keeps its original ID and EntityMap must rewrite between the two.
+                user.setClientEntityId(login.getEntityId());
+            }
             user.setServerEntityId(login.getEntityId());
 
             if (user.getServer() != null) {
