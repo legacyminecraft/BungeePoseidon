@@ -13,6 +13,7 @@ import net.md_5.bungee.api.event.ServerKickEvent;
 import net.md_5.bungee.netty.ChannelWrapper;
 import net.md_5.bungee.netty.PacketHandler;
 import net.md_5.bungee.netty.PacketWrapper;
+import net.md_5.bungee.protocol.packet.Packet6ATransaction;
 import net.md_5.bungee.protocol.packet.PacketFAPluginMessage;
 import net.md_5.bungee.protocol.packet.PacketFFKick;
 
@@ -56,6 +57,13 @@ public class DownstreamBridge extends PacketHandler {
         if (!server.isObsolete()) {
             EntityMap.rewrite(packet.buf, con.getServerEntityId(), con.getClientEntityId());
             con.sendPacket(packet);
+        }
+    }
+
+    @Override
+    public void handle(Packet6ATransaction transaction) throws Exception {
+        if (!server.isObsolete()) {
+            con.getPingCalculator().onSendPacket(transaction);
         }
     }
 

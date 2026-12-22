@@ -69,6 +69,13 @@ public interface ProxiedPlayer extends Connection, CommandSender {
     boolean isAuthenticated();
 
     /**
+     * Gets this player's estimated ping to the proxy in milliseconds.
+     *
+     * @return the player's ping
+     */
+    int getPing();
+
+    /**
      * Make this player chat (say something), to the server he is currently on.
      *
      * @param message the message to say

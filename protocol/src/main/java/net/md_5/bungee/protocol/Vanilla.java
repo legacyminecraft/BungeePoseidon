@@ -6,6 +6,7 @@ import net.md_5.bungee.protocol.packet.DefinedPacket;
 import net.md_5.bungee.protocol.packet.Packet1Login;
 import net.md_5.bungee.protocol.packet.Packet2Handshake;
 import net.md_5.bungee.protocol.packet.Packet3Chat;
+import net.md_5.bungee.protocol.packet.Packet6ATransaction;
 import net.md_5.bungee.protocol.packet.Packet9Respawn;
 import net.md_5.bungee.protocol.packet.PacketFAPluginMessage;
 import net.md_5.bungee.protocol.packet.PacketFFKick;
@@ -57,6 +58,7 @@ public class Vanilla implements Protocol {
         classes[0x02] = Packet2Handshake.class;
         classes[0x03] = Packet3Chat.class;
         classes[0x09] = Packet9Respawn.class;
+        classes[0x6A] = Packet6ATransaction.class;
         classes[0xFA] = PacketFAPluginMessage.class;
         classes[0xFF] = PacketFFKick.class;
         skipper = new PacketReader(this);
@@ -295,10 +297,6 @@ public class Vanilla implements Protocol {
         instructions[0x69] = new Instruction[]
                 {
                         BYTE, SHORT, SHORT
-                };
-        instructions[0x6A] = new Instruction[]
-                {
-                        BYTE, SHORT, BOOLEAN
                 };
         instructions[0x82] = new Instruction[]
                 {

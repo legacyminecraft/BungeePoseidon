@@ -13,6 +13,7 @@ import net.md_5.bungee.netty.ChannelWrapper;
 import net.md_5.bungee.netty.PacketHandler;
 import net.md_5.bungee.netty.PacketWrapper;
 import net.md_5.bungee.protocol.packet.Packet3Chat;
+import net.md_5.bungee.protocol.packet.Packet6ATransaction;
 import net.md_5.bungee.protocol.packet.PacketFAPluginMessage;
 
 public class UpstreamBridge extends PacketHandler {
@@ -62,6 +63,11 @@ public class UpstreamBridge extends PacketHandler {
             }
         }
         throw new CancelSendSignal();
+    }
+
+    @Override
+    public void handle(Packet6ATransaction transaction) throws Exception {
+        con.getPingCalculator().onReceivePacket(transaction);
     }
 
     @Override

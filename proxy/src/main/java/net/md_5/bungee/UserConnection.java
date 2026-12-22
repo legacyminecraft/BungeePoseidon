@@ -4,6 +4,7 @@ import com.google.common.base.MoreObjects;
 import com.google.common.base.Preconditions;
 import com.legacyminecraft.bungeeposeidon.api.profile.PlayerProfile;
 import com.legacyminecraft.bungeeposeidon.api.util.TextWrapper;
+import com.legacyminecraft.bungeeposeidon.ping.PingCalculator;
 import io.netty.bootstrap.Bootstrap;
 import io.netty.channel.ChannelFuture;
 import io.netty.channel.ChannelFutureListener;
@@ -58,6 +59,8 @@ public final class UserConnection implements ProxiedPlayer {
     private final Object switchMutex = new Object();
     @Getter
     private final Collection<ServerInfo> pendingConnects = new HashSet<>();
+    @Getter
+    private final PingCalculator pingCalculator = new PingCalculator();
     /*========================================================================*/
     @Getter
     @Setter
@@ -213,6 +216,11 @@ public final class UserConnection implements ProxiedPlayer {
     @Override
     public boolean isAuthenticated() {
         return this.pendingConnection.isAuthenticated();
+    }
+
+    @Override
+    public int getPing() {
+        return this.pingCalculator.getPing();
     }
 
     @Override

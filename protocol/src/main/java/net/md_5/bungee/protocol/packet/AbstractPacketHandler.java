@@ -14,6 +14,9 @@ public abstract class AbstractPacketHandler {
     public void handle(Packet9Respawn respawn) throws Exception {
     }
 
+    public void handle(Packet6ATransaction transaction) throws Exception {
+    }
+
     public void handle(PacketFAPluginMessage pluginMessage) throws Exception {
     }
 
