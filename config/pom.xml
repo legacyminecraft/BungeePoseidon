@@ -13,7 +13,7 @@
 
     <properties>
         <snakeyaml.version>2.7</snakeyaml.version>
-        <configurate.version>4.2.0</configurate.version>
+        <configurate.version>4.3.0</configurate.version>
     </properties>
 
     <dependencies>
@@ -23,7 +23,7 @@
             <version>${snakeyaml.version}</version>
         </dependency>
         <dependency>
-            <groupId>org.spongepowered</groupId>
+            <groupId>org.geysermc.configurate</groupId>
             <artifactId>configurate-yaml</artifactId>
             <version>${configurate.version}</version>
         </dependency>
