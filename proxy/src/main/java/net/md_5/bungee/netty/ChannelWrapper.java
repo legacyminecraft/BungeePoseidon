@@ -49,6 +49,19 @@ public class ChannelWrapper {
         ch.pipeline().addBefore(baseName, name, handler);
     }
 
+    public void scheduleIfNecessary(Runnable task) {
+        if (ch.eventLoop().inEventLoop()) {
+            task.run();
+            return;
+        }
+
+        ch.eventLoop().submit(task).addListener(future -> {
+            if (!future.isSuccess()) {
+                ch.pipeline().fireExceptionCaught(future.cause());
+            }
+        });
+    }
+
     public Channel getHandle() {
         return ch;
     }

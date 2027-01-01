@@ -25,6 +25,7 @@ import io.netty.util.AttributeKey;
 import net.md_5.bungee.BungeeCord;
 import net.md_5.bungee.ConnectionThrottle;
 import net.md_5.bungee.api.config.ListenerInfo;
+import net.md_5.bungee.api.event.ClientConnectEvent;
 import net.md_5.bungee.connection.InitialHandler;
 import net.md_5.bungee.protocol.Vanilla;
 import net.md_5.bungee.protocol.channel.BungeeChannelInitializer;
@@ -70,12 +71,19 @@ public class PipelineUtils {
         BungeeCord.getInstance().unsafe().setFrontendChannelInitializer(BungeeChannelInitializer.create(ch -> {
             ListenerInfo listener = ch.attr(LISTENER).get();
             ConnectionThrottle connectionThrottle = BungeeCord.getInstance().getConnectionThrottle();
-            InetAddress address = ((InetSocketAddress) ch.remoteAddress()).getAddress();
+            InetSocketAddress remoteAddress = (InetSocketAddress) ch.remoteAddress();
+            InetAddress address = remoteAddress.getAddress();
 
             if (!listener.isProxyProtocol()
                     && connectionThrottle != null
                     && !address.isLoopbackAddress()
                     && connectionThrottle.throttle(address)) {
+                return false;
+            }
+
+            // With PROXY protocol the client address is not known yet, HandlerBoss calls the event in that case
+            if (!listener.isProxyProtocol()
+                    && BungeeCord.getInstance().getPluginManager().callEvent(new ClientConnectEvent(remoteAddress, listener)).isCancelled()) {
                 return false;
             }
 

@@ -12,6 +12,7 @@ import lombok.Setter;
 import net.md_5.bungee.BungeeCord;
 import net.md_5.bungee.UserConnection;
 import net.md_5.bungee.Util;
+import net.md_5.bungee.api.Callback;
 import net.md_5.bungee.api.ChatColor;
 import net.md_5.bungee.api.ProxyServer;
 import net.md_5.bungee.api.config.ListenerInfo;
@@ -21,6 +22,8 @@ import net.md_5.bungee.api.connection.ProxiedPlayer;
 import net.md_5.bungee.api.event.LoginEvent;
 import net.md_5.bungee.api.event.PluginMessageEvent;
 import net.md_5.bungee.api.event.PostLoginEvent;
+import net.md_5.bungee.api.event.PreLoginEvent;
+import net.md_5.bungee.api.event.ServerConnectEvent;
 import net.md_5.bungee.netty.ChannelWrapper;
 import net.md_5.bungee.netty.HandlerBoss;
 import net.md_5.bungee.netty.PacketHandler;
@@ -80,7 +83,7 @@ public class InitialHandler extends PacketHandler implements PendingConnection {
     private volatile boolean authenticated = false;
 
     public enum State {
-        HANDSHAKE, LOGIN, FINISHED
+        HANDSHAKE, LOGIN, FINISHING, FINISHED
     }
 
     @Override
@@ -101,8 +104,10 @@ public class InitialHandler extends PacketHandler implements PendingConnection {
 
         if (login.getEntityId() > Vanilla.PROTOCOL_VERSION) {
             disconnect(bungee.getTranslation("outdated_server"));
+            return;
         } else if (login.getEntityId() < Vanilla.PROTOCOL_VERSION) {
             disconnect(bungee.getTranslation("outdated_client"));
+            return;
         }
 
         if (login.getUsername().length() > 16) {
@@ -122,6 +127,20 @@ public class InitialHandler extends PacketHandler implements PendingConnection {
             return;
         }
 
+        // fire pre login event
+        thisState = State.FINISHING;
+        bungee.getPluginManager().callEvent(new PreLoginEvent(this, eventLoopCallback((result, error) -> {
+            if (result.isCancelled()) {
+                String reason = result.getCancelReason();
+                disconnect((reason != null) ? reason : bungee.getTranslation("kick_message"));
+                return;
+            }
+
+            authenticate();
+        })));
+    }
+
+    private void authenticate() {
         // Hybrid auth: offline mode proxies still verify clients that announced a session in the handshake
         boolean hybrid = !isOnlineMode() && isHybridAuthRequested();
         if (isOnlineMode() || hybrid) {
@@ -186,22 +205,27 @@ public class InitialHandler extends PacketHandler implements PendingConnection {
         }
 
         // fire login event
-        LoginEvent event = new LoginEvent(InitialHandler.this);
-        bungee.getPluginManager().callEvent(event);
+        bungee.getPluginManager().callEvent(new LoginEvent(this, eventLoopCallback((result, error) -> {
+            if (result.isCancelled()) {
+                String reason = result.getCancelReason();
+                disconnect((reason != null) ? reason : bungee.getTranslation("kick_message"));
+                return;
+            }
 
-        if (event.isCancelled()) {
-            disconnect(event.getCancelReason());
-            return;
-        }
-        if (ch.isClosed()) {
-            return;
-        }
+            connectUser();
+        })));
+    }
 
+    private void connectUser() {
         PlayerProfile profile = new PlayerProfileImpl(this.loginProcessHandler.getProfile());
         UserConnection userCon = new UserConnection(bungee, ch, profile, this);
         userCon.init();
 
-        bungee.getPluginManager().callEvent(new PostLoginEvent(userCon));
+        // The same player may have logged in from elsewhere while the login event was pending
+        if (!BungeeCord.getInstance().addConnection(userCon)) {
+            disconnect(bungee.getTranslation("already_connected"));
+            return;
+        }
 
         ch.getHandle().pipeline().get(HandlerBoss.class).setHandler(new UpstreamBridge(bungee, userCon));
 
@@ -212,9 +236,21 @@ public class InitialHandler extends PacketHandler implements PendingConnection {
             server = bungee.getServerInfo(getListener().getDefaultServer());
             Preconditions.checkState(server != null, "Default server not defined");
         }
-        userCon.connect(server, true);
 
-        thisState = State.FINISHED;
+        // fire post login event
+        bungee.getPluginManager().callEvent(new PostLoginEvent(userCon, server, eventLoopCallback((result, error) -> {
+            userCon.connect(result.getTarget(), true, ServerConnectEvent.Reason.JOIN_PROXY);
+            thisState = State.FINISHED;
+        })));
+    }
+
+    private <T> Callback<T> eventLoopCallback(Callback<T> callback) {
+        return (result, error) -> ch.scheduleIfNecessary(() -> {
+            // isClosed() is only set if the proxy closed the connection, so also check if the client did
+            if (!ch.isClosed() && ch.getHandle().isActive()) {
+                callback.done(result, error);
+            }
+        });
     }
 
     @Override

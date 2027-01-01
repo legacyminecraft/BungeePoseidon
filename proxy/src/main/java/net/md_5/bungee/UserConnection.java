@@ -102,17 +102,22 @@ public final class UserConnection implements ProxiedPlayer {
 
     @Override
     public void connect(ServerInfo target) {
-        connect(target, false);
+        connect(target, ServerConnectEvent.Reason.PLUGIN);
     }
 
-    public void connectNow(ServerInfo target) {
-        connect(target);
+    @Override
+    public void connect(ServerInfo target, ServerConnectEvent.Reason reason) {
+        connect(target, false, reason);
     }
 
-    public void connect(ServerInfo info, final boolean retry) {
+    public void connectNow(ServerInfo target, ServerConnectEvent.Reason reason) {
+        connect(target, reason);
+    }
+
+    public void connect(ServerInfo info, final boolean retry, ServerConnectEvent.Reason reason) {
         Preconditions.checkNotNull(info, "info");
 
-        ServerConnectEvent event = new ServerConnectEvent(this, info);
+        ServerConnectEvent event = new ServerConnectEvent(this, info, reason);
         if (bungee.getPluginManager().callEvent(event).isCancelled()) {
             return;
         }
@@ -140,7 +145,7 @@ public final class UserConnection implements ProxiedPlayer {
                     ServerInfo def = ProxyServer.getInstance().getServers().get(getPendingConnection().getListener().getFallbackServer());
                     if (retry && target != def && (getServer() == null || def != getServer().getInfo())) {
                         sendMessage(bungee.getTranslation("fallback_lobby"));
-                        connect(def, false);
+                        connect(def, false, ServerConnectEvent.Reason.LOBBY_FALLBACK);
                     } else {
                         if (server == null) {
                             disconnect(bungee.getTranslation("fallback_kick") + future.cause().getClass().getName());

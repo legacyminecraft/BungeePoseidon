@@ -444,11 +444,15 @@ public class BungeeCord extends ProxyServer {
         }
     }
 
-    public void addConnection(UserConnection con) {
+    public boolean addConnection(UserConnection con) {
         connectionLock.writeLock().lock();
         try {
+            if (connections.containsKey(con.getName()) || connectionsByUuid.containsKey(con.getUniqueId())) {
+                return false;
+            }
             connections.put(con.getName(), con);
             connectionsByUuid.put(con.getUniqueId(), con);
+            return true;
         } finally {
             connectionLock.writeLock().unlock();
         }

@@ -24,8 +24,6 @@ public class UpstreamBridge extends PacketHandler {
     public UpstreamBridge(ProxyServer bungee, UserConnection con) {
         this.bungee = bungee;
         this.con = con;
-
-        BungeeCord.getInstance().addConnection(con);
     }
 
     @Override
@@ -55,6 +53,10 @@ public class UpstreamBridge extends PacketHandler {
 
     @Override
     public void handle(Packet3Chat chat) throws Exception {
+        if (con.getServer() == null) {
+            throw new CancelSendSignal();
+        }
+
         ChatEvent chatEvent = new ChatEvent(con, con.getServer(), chat.getMessage());
         if (!bungee.getPluginManager().callEvent(chatEvent).isCancelled()) {
             chat.setMessage(chatEvent.getMessage());

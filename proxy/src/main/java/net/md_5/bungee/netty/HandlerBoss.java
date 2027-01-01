@@ -9,6 +9,7 @@ import io.netty.handler.timeout.ReadTimeoutException;
 import lombok.Getter;
 import net.md_5.bungee.api.ProxyServer;
 import net.md_5.bungee.api.config.ListenerInfo;
+import net.md_5.bungee.api.event.ClientConnectEvent;
 import net.md_5.bungee.connection.CancelSendSignal;
 import net.md_5.bungee.connection.InitialHandler;
 import net.md_5.bungee.protocol.BadPacketException;
@@ -29,6 +30,8 @@ public class HandlerBoss extends ChannelInboundHandlerAdapter {
     private PacketHandler handler;
     @Getter
     private ServerListPingHandler pingHandler;
+    @Getter
+    private boolean rejected;
 
     public void setHandler(PacketHandler handler) {
         Preconditions.checkArgument(handler != null, "handler");
@@ -75,6 +78,14 @@ public class HandlerBoss extends ChannelInboundHandlerAdapter {
                 }
             } finally {
                 proxyMessage.release();
+            }
+
+            if (handler instanceof InitialHandler initialHandler) {
+                ClientConnectEvent event = new ClientConnectEvent(this.channel.getClientAddress(), initialHandler.getListener());
+                if (ProxyServer.getInstance().getPluginManager().callEvent(event).isCancelled()) {
+                    this.rejected = true;
+                    this.channel.close();
+                }
             }
             return;
         }

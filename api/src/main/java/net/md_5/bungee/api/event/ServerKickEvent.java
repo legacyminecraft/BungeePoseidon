@@ -25,6 +25,11 @@ public class ServerKickEvent extends Event implements Cancellable {
      */
     private final ProxiedPlayer player;
     /**
+     * The server the player was kicked from, should be used in preference to
+     * {@link ProxiedPlayer#getServer()}.
+     */
+    private final ServerInfo kickedFrom;
+    /**
      * Kick reason.
      */
     private String kickReason;
@@ -42,12 +47,19 @@ public class ServerKickEvent extends Event implements Cancellable {
         CONNECTING, CONNECTED, UNKNOWN;
     }
 
+    @Deprecated
     public ServerKickEvent(ProxiedPlayer player, String kickReason, ServerInfo cancelServer) {
         this(player, kickReason, cancelServer, State.UNKNOWN);
     }
 
+    @Deprecated
     public ServerKickEvent(ProxiedPlayer player, String kickReason, ServerInfo cancelServer, State state) {
+        this(player, (player.getServer() != null) ? player.getServer().getInfo() : null, kickReason, cancelServer, state);
+    }
+
+    public ServerKickEvent(ProxiedPlayer player, ServerInfo kickedFrom, String kickReason, ServerInfo cancelServer, State state) {
         this.player = player;
+        this.kickedFrom = kickedFrom;
         this.kickReason = kickReason;
         this.cancelServer = cancelServer;
         this.state = state;

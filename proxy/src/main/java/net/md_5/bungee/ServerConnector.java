@@ -7,6 +7,7 @@ import lombok.RequiredArgsConstructor;
 import net.md_5.bungee.api.ChatColor;
 import net.md_5.bungee.api.ProxyServer;
 import net.md_5.bungee.api.config.ServerInfo;
+import net.md_5.bungee.api.event.ServerConnectEvent;
 import net.md_5.bungee.api.event.ServerConnectedEvent;
 import net.md_5.bungee.api.event.ServerKickEvent;
 import net.md_5.bungee.api.event.ServerSwitchEvent;
@@ -87,7 +88,9 @@ public class ServerConnector extends PacketHandler {
         ServerConnectedEvent event = new ServerConnectedEvent(user, server);
         bungee.getPluginManager().callEvent(event);
 
+        ServerInfo from;
         synchronized (user.getSwitchMutex()) {
+            from = (user.getServer() != null) ? user.getServer().getInfo() : null;
             if (user.getServer() == null) {
                 // First connection: the client adopts this ID via the forwarded Packet1Login. On a server switch no
                 // login is sent, so the client keeps its original ID and EntityMap must rewrite between the two.
@@ -124,7 +127,7 @@ public class ServerConnector extends PacketHandler {
             ch.getHandle().pipeline().get(HandlerBoss.class).setHandler(new DownstreamBridge(bungee, user, server));
         }
 
-        bungee.getPluginManager().callEvent(new ServerSwitchEvent(user));
+        bungee.getPluginManager().callEvent(new ServerSwitchEvent(user, from));
 
         thisState = State.FINISHED;
 
@@ -142,9 +145,9 @@ public class ServerConnector extends PacketHandler {
         if (Objects.equals(target, def)) {
             def = null;
         }
-        ServerKickEvent event = bungee.getPluginManager().callEvent(new ServerKickEvent(user, kick.getMessage(), def, ServerKickEvent.State.CONNECTING));
+        ServerKickEvent event = bungee.getPluginManager().callEvent(new ServerKickEvent(user, target, kick.getMessage(), def, ServerKickEvent.State.CONNECTING));
         if (event.isCancelled() && event.getCancelServer() != null) {
-            user.connect(event.getCancelServer());
+            user.connect(event.getCancelServer(), ServerConnectEvent.Reason.KICK_REDIRECT);
             return;
         }
 

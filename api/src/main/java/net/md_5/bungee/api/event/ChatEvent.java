@@ -3,12 +3,13 @@ package net.md_5.bungee.api.event;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.ToString;
+import net.md_5.bungee.api.CommandSender;
+import net.md_5.bungee.api.ProxyServer;
 import net.md_5.bungee.api.connection.Connection;
 import net.md_5.bungee.api.plugin.Cancellable;
 
 /**
- * Event called when a player sends a message to a server, or a server sends a
- * message to a player.
+ * Event called when a player sends a message to a server.
  */
 @Data
 @ToString(callSuper = true)
@@ -36,5 +37,21 @@ public class ChatEvent extends TargetedEvent implements Cancellable {
      */
     public boolean isCommand() {
         return message.length() > 0 && message.charAt(0) == '/';
+    }
+
+    /**
+     * Checks whether this message is run on this proxy server.
+     *
+     * @return if this command runs on the proxy
+     */
+    public boolean isProxyCommand() {
+        if (!isCommand()) {
+            return false;
+        }
+
+        int index = this.message.indexOf(' ');
+        String commandName = (index == -1) ? this.message.substring(1) : this.message.substring(1, index);
+        CommandSender sender = (getSender() instanceof CommandSender commandSender) ? commandSender : null;
+        return ProxyServer.getInstance().getPluginManager().isExecutableCommand(commandName, sender);
     }
 }

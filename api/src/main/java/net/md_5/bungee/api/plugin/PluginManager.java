@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 import net.md_5.bungee.api.ChatColor;
 import net.md_5.bungee.api.CommandSender;
 import net.md_5.bungee.api.ProxyServer;
+import net.md_5.bungee.api.connection.ProxiedPlayer;
 import net.md_5.bungee.event.EventBus;
 import net.md_5.bungee.event.EventHandler;
 import org.yaml.snakeyaml.Yaml;
@@ -91,6 +92,27 @@ public class PluginManager {
         }
     }
 
+    private Command getCommandIfEnabled(String commandName, CommandSender sender) {
+        String commandLower = commandName.toLowerCase();
+        // Check if command is disabled when a player sent the command
+        if ((sender instanceof ProxiedPlayer) && proxy.getDisabledCommands().contains(commandLower)) {
+            return null;
+        }
+        return commandMap.get(commandLower);
+    }
+
+    /**
+     * Checks if the command is registered and can possibly be executed by the
+     * sender (without taking permissions into account).
+     *
+     * @param commandName the name of the command
+     * @param sender the sender executing the command
+     * @return whether the command will be handled
+     */
+    public boolean isExecutableCommand(String commandName, CommandSender sender) {
+        return getCommandIfEnabled(commandName, sender) != null;
+    }
+
     /**
      * Execute a command if it is registered, else return false.
      *
@@ -106,11 +128,7 @@ public class PluginManager {
             return false;
         }
 
-        String commandName = split[0].toLowerCase();
-        if (proxy.getDisabledCommands().contains(commandName)) {
-            return false;
-        }
-        Command command = commandMap.get(commandName);
+        Command command = getCommandIfEnabled(split[0], sender);
         if (command == null) {
             return false;
         }

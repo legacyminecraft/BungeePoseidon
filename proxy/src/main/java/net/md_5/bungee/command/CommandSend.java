@@ -5,6 +5,7 @@ import net.md_5.bungee.api.CommandSender;
 import net.md_5.bungee.api.ProxyServer;
 import net.md_5.bungee.api.config.ServerInfo;
 import net.md_5.bungee.api.connection.ProxiedPlayer;
+import net.md_5.bungee.api.event.ServerConnectEvent;
 import net.md_5.bungee.api.plugin.Command;
 
 public class CommandSend extends Command {
@@ -51,7 +52,7 @@ public class CommandSend extends Command {
 
     private void summon(ProxiedPlayer player, ServerInfo target, CommandSender sender) {
         if (player.getServer() != null && !player.getServer().getInfo().equals(target)) {
-            player.connect(target);
+            player.connect(target, ServerConnectEvent.Reason.COMMAND);
             player.sendMessage(ChatColor.GOLD + "Summoned to " + target.getName() + " by " + sender.getName());
         }
     }

@@ -35,6 +35,11 @@ public class PacketDecoder extends ReplayingDecoder<Void> {
 
     @Override
     protected void decode(ChannelHandlerContext ctx, ByteBuf in, List<Object> out) throws Exception {
+        if (this.handlerBoss.isRejected()) {
+            in.skipBytes(actualReadableBytes());
+            return;
+        }
+
         if (this.handlerBoss.getHandler() instanceof InitialHandler initialHandler
                 && initialHandler.getThisState() == InitialHandler.State.HANDSHAKE
                 && tryHandlePing(initialHandler, ctx, in)) {
