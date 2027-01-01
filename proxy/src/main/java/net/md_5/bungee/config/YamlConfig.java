@@ -15,12 +15,14 @@ import java.io.FileWriter;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.InetSocketAddress;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.logging.Level;
@@ -97,6 +99,28 @@ public class YamlConfig implements ConfigurationAdapter {
         }
     }
 
+    @SuppressWarnings("unchecked")
+    private void set(String path, Object val, Map submap) {
+        int index = path.indexOf('.');
+        if (index == -1) {
+            if (val == null) {
+                submap.remove(path);
+            } else {
+                submap.put(path, val);
+            }
+            save();
+        } else {
+            String first = path.substring(0, index);
+            String second = path.substring(index + 1, path.length());
+            Map sub = (Map) submap.get(first);
+            if (sub == null) {
+                sub = new LinkedHashMap();
+                submap.put(first, sub);
+            }
+            set(second, val, sub);
+        }
+    }
+
     private void save() {
         try {
             try (FileWriter wr = new FileWriter(file)) {
@@ -158,15 +182,32 @@ public class YamlConfig implements ConfigurationAdapter {
 
             int maxPlayers = get("max_players", 1, val);
             int maxSampleSize = get("max_sample_size", 0, val);
-            String defaultServer = get("default_server", "lobby", val);
-            String fallbackServer = get("fallback_server", defaultServer, val);
             boolean forceDefault = get("force_default_server", false, val);
             String host = get("host", "0.0.0.0:25577", val);
             InetSocketAddress address = Util.getAddr(host);
             boolean setLocalAddress = get("bind_local_address", true, val);
             boolean proxyProtocol = get("proxy_protocol", false, val);
+            List<String> serverPriority = new ArrayList<>(get("priorities", Collections.EMPTY_LIST, val));
 
-            ListenerInfo info = new ListenerInfo(address, motd, maxPlayers, maxSampleSize, defaultServer, fallbackServer, forceDefault, setLocalAddress, proxyProtocol);
+            // Default server list migration
+            String defaultServer = get("default_server", null, val);
+            String fallbackServer = get("fallback_server", null, val);
+            if (defaultServer != null) {
+                serverPriority.add(defaultServer);
+                set("default_server", null, val);
+            }
+            if (fallbackServer != null) {
+                serverPriority.add(fallbackServer);
+                set("fallback_server", null, val);
+            }
+
+            // Add defaults if required
+            if (serverPriority.isEmpty()) {
+                serverPriority.add("lobby");
+            }
+            set("priorities", serverPriority, val);
+
+            ListenerInfo info = new ListenerInfo(address, motd, maxPlayers, maxSampleSize, serverPriority, forceDefault, setLocalAddress, proxyProtocol);
             ret.add(info);
         }
 

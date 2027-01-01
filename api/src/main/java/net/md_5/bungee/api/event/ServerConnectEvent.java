@@ -4,10 +4,12 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NonNull;
 import lombok.ToString;
+import net.md_5.bungee.api.ServerConnectRequest;
 import net.md_5.bungee.api.config.ServerInfo;
 import net.md_5.bungee.api.connection.ProxiedPlayer;
 import net.md_5.bungee.api.plugin.Cancellable;
 import net.md_5.bungee.api.plugin.Event;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Called when deciding to connect to a server. At the time when this event is
@@ -34,6 +36,10 @@ public class ServerConnectEvent extends Event implements Cancellable {
      */
     private final Reason reason;
     /**
+     * Request used to connect to given server.
+     */
+    private final @Nullable ServerConnectRequest request;
+    /**
      * Cancelled state.
      */
     private boolean cancelled;
@@ -43,10 +49,16 @@ public class ServerConnectEvent extends Event implements Cancellable {
         this(player, target, Reason.UNKNOWN);
     }
 
+    @Deprecated
     public ServerConnectEvent(ProxiedPlayer player, ServerInfo target, Reason reason) {
+        this(player, target, reason, null);
+    }
+
+    public ServerConnectEvent(ProxiedPlayer player, ServerInfo target, Reason reason, @Nullable ServerConnectRequest request) {
         this.player = player;
         this.target = target;
         this.reason = reason;
+        this.request = request;
     }
 
     public enum Reason {

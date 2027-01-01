@@ -23,6 +23,10 @@ public class ChannelWrapper {
         this.clientAddress = (InetSocketAddress) this.ch.remoteAddress();
     }
 
+    public boolean isConnected() {
+        return !closed && ch.isActive();
+    }
+
     public synchronized void write(Object packet) {
         if (!closed) {
             if (packet instanceof PacketWrapper) {

@@ -23,7 +23,6 @@ import net.md_5.bungee.protocol.packet.PacketFAPluginMessage;
 import net.md_5.bungee.protocol.packet.PacketFFKick;
 
 import java.nio.charset.StandardCharsets;
-import java.util.Objects;
 
 @RequiredArgsConstructor
 public class ServerConnector extends PacketHandler {
@@ -45,9 +44,10 @@ public class ServerConnector extends PacketHandler {
     @Override
     public void exception(Throwable t) throws Exception {
         String message = "Exception Connecting:" + Util.exception(t);
-        if (user.getServer() == null) {
+        if (!user.hasActiveServer()) {
             user.disconnect(message);
         } else {
+            user.resetServerJoinQueue();
             user.sendMessage(ChatColor.RED + message);
         }
     }
@@ -78,6 +78,17 @@ public class ServerConnector extends PacketHandler {
     @Override
     public void disconnected(ChannelWrapper channel) throws Exception {
         user.getPendingConnects().remove(target);
+
+        // Don't leave the user without a server if the connection was closed before the login finished
+        if (user.isConnected() && !user.hasActiveServer() && user.getPendingConnects().isEmpty()) {
+            ServerInfo def = user.updateAndGetNextServer(target);
+            if (def != null) {
+                user.sendMessage(bungee.getTranslation("fallback_lobby"));
+                user.connect(def, null, true, ServerConnectEvent.Reason.LOBBY_FALLBACK);
+            } else {
+                user.disconnect(bungee.getTranslation("lost_connection"));
+            }
+        }
     }
 
     @Override
@@ -111,7 +122,7 @@ public class ServerConnector extends PacketHandler {
             }
 
             // TODO: Fix this?
-            if (!user.isActive()) {
+            if (!user.isConnected()) {
                 server.disconnect("Quitting");
                 // Silly server admins see stack trace and die
                 bungee.getLogger().warning("No client connected for pending server!");
@@ -122,6 +133,7 @@ public class ServerConnector extends PacketHandler {
             // TODO: Move this to the connected() method of DownstreamBridge
             target.addPlayer(user);
             user.getPendingConnects().remove(target);
+            user.resetServerJoinQueue();
 
             user.setServer(server);
             ch.getHandle().pipeline().get(HandlerBoss.class).setHandler(new DownstreamBridge(bungee, user, server));
@@ -141,19 +153,17 @@ public class ServerConnector extends PacketHandler {
 
     @Override
     public void handle(PacketFFKick kick) throws Exception {
-        ServerInfo def = bungee.getServerInfo(user.getPendingConnection().getListener().getFallbackServer());
-        if (Objects.equals(target, def)) {
-            def = null;
-        }
+        ServerInfo def = user.updateAndGetNextServer(target);
         ServerKickEvent event = bungee.getPluginManager().callEvent(new ServerKickEvent(user, target, kick.getMessage(), def, ServerKickEvent.State.CONNECTING));
         if (event.isCancelled() && event.getCancelServer() != null) {
             user.connect(event.getCancelServer(), ServerConnectEvent.Reason.KICK_REDIRECT);
             return;
         }
 
-        if (user.getServer() == null) {
+        if (!user.hasActiveServer()) {
             user.disconnect(event.getKickReason());
         } else {
+            user.resetServerJoinQueue();
             String message = bungee.getTranslation("connect_kick") + target.getName() + ": " + event.getKickReason();
             user.sendMessage(message);
         }

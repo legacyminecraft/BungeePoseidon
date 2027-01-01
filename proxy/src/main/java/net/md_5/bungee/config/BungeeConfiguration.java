@@ -39,6 +39,7 @@ public class BungeeConfiguration {
     private boolean onlineMode = true;
     private int playerLimit = -1;
     private Collection<String> disabledCommands;
+    private int serverConnectTimeout = 5000;
     private int throttle = 4000;
 
     private ProfileLookupMethod profileLookupMethod = ProfileLookupMethod.GET;
@@ -57,6 +58,7 @@ public class BungeeConfiguration {
         timeout = adapter.getInt("timeout", timeout);
         onlineMode = adapter.getBoolean("online_mode", onlineMode);
         playerLimit = adapter.getInt("player_limit", playerLimit);
+        serverConnectTimeout = adapter.getInt("server_connect_timeout", serverConnectTimeout);
         throttle = adapter.getInt("connection_throttle", throttle);
 
         disabledCommands = new CaseInsensitiveSet((Collection<String>) adapter.getList("disabled_commands", Arrays.asList("find")));
@@ -91,8 +93,10 @@ public class BungeeConfiguration {
         }
 
         for (ListenerInfo listener : listeners) {
-            Preconditions.checkArgument(servers.containsKey(listener.getDefaultServer()), "Default server %s is not defined", listener.getDefaultServer());
-            Preconditions.checkArgument(servers.containsKey(listener.getFallbackServer()), "Fallback server %s is not defined", listener.getFallbackServer());
+            for (int i = 0; i < listener.getServerPriority().size(); i++) {
+                String server = listener.getServerPriority().get(i);
+                Preconditions.checkArgument(servers.containsKey(server), "Server %s (priority %s) is not defined", server, i);
+            }
         }
     }
 }

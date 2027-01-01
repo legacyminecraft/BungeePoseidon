@@ -14,7 +14,9 @@ import lombok.Getter;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import lombok.Setter;
+import net.md_5.bungee.api.Callback;
 import net.md_5.bungee.api.ProxyServer;
+import net.md_5.bungee.api.ServerConnectRequest;
 import net.md_5.bungee.api.config.ServerInfo;
 import net.md_5.bungee.api.connection.ProxiedPlayer;
 import net.md_5.bungee.api.event.PermissionCheckEvent;
@@ -31,10 +33,13 @@ import net.md_5.bungee.protocol.packet.PacketFFKick;
 import net.md_5.bungee.util.CaseInsensitiveSet;
 
 import java.net.InetSocketAddress;
+import java.nio.channels.ClosedChannelException;
+import java.util.ArrayDeque;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Objects;
+import java.util.Queue;
 import java.util.UUID;
 import java.util.logging.Level;
 
@@ -59,6 +64,7 @@ public final class UserConnection implements ProxiedPlayer {
     private final Object switchMutex = new Object();
     @Getter
     private final Collection<ServerInfo> pendingConnects = new HashSet<>();
+    private Queue<String> serverJoinQueue;
     @Getter
     private final PingCalculator pingCalculator = new PingCalculator();
     /*========================================================================*/
@@ -97,28 +103,73 @@ public final class UserConnection implements ProxiedPlayer {
 
     @Deprecated
     public boolean isActive() {
-        return !ch.isClosed();
+        return isConnected();
+    }
+
+    @Override
+    public boolean isConnected() {
+        return ch.isConnected();
+    }
+
+    public boolean hasActiveServer() {
+        return server != null && !server.isObsolete();
     }
 
     @Override
     public void connect(ServerInfo target) {
-        connect(target, ServerConnectEvent.Reason.PLUGIN);
+        connect(target, null, ServerConnectEvent.Reason.PLUGIN);
     }
 
     @Override
     public void connect(ServerInfo target, ServerConnectEvent.Reason reason) {
-        connect(target, false, reason);
+        connect(target, null, false, reason);
+    }
+
+    @Override
+    public void connect(ServerInfo target, Callback<Boolean> callback) {
+        connect(target, callback, false, ServerConnectEvent.Reason.PLUGIN);
+    }
+
+    @Override
+    public void connect(ServerInfo target, Callback<Boolean> callback, ServerConnectEvent.Reason reason) {
+        connect(target, callback, false, reason);
     }
 
     public void connectNow(ServerInfo target, ServerConnectEvent.Reason reason) {
         connect(target, reason);
     }
 
-    public void connect(ServerInfo info, final boolean retry, ServerConnectEvent.Reason reason) {
+    public void connect(ServerInfo info, Callback<Boolean> callback, boolean retry, ServerConnectEvent.Reason reason) {
         Preconditions.checkNotNull(info, "info");
 
-        ServerConnectEvent event = new ServerConnectEvent(this, info, reason);
+        ServerConnectRequest.Builder builder = ServerConnectRequest.builder().target(info).reason(reason).retry(retry);
+        if (callback != null) {
+            builder.callback((result, error) -> callback.done(result == ServerConnectRequest.Result.SUCCESS, error));
+        }
+
+        connect(builder.build());
+    }
+
+    @Override
+    public void connect(ServerConnectRequest request) {
+        Preconditions.checkNotNull(request, "request");
+
+        ch.scheduleIfNecessary(() -> connect0(request));
+    }
+
+    private void connect0(ServerConnectRequest request) {
+        if (!isConnected()) {
+            completeRequest(request, ServerConnectRequest.Result.FAIL, new ClosedChannelException());
+            return;
+        }
+
+        if (request.getConnectTimeout() < 0) {
+            request.setConnectTimeout(BungeeCord.getInstance().config.getServerConnectTimeout());
+        }
+
+        ServerConnectEvent event = new ServerConnectEvent(this, request.getTarget(), request.getReason(), request);
         if (bungee.getPluginManager().callEvent(event).isCancelled()) {
+            completeRequest(request, ServerConnectRequest.Result.EVENT_CANCEL, null);
             return;
         }
 
@@ -126,10 +177,12 @@ public final class UserConnection implements ProxiedPlayer {
 
         if (getServer() != null && Objects.equals(getServer().getInfo(), target)) {
             sendMessage(bungee.getTranslation("already_connected"));
+            completeRequest(request, ServerConnectRequest.Result.ALREADY_CONNECTED, null);
             return;
         }
         if (pendingConnects.contains(target)) {
             sendMessage(bungee.getTranslation("already_connecting"));
+            completeRequest(request, ServerConnectRequest.Result.ALREADY_CONNECTING, null);
             return;
         }
 
@@ -142,33 +195,70 @@ public final class UserConnection implements ProxiedPlayer {
                     future.channel().close();
                     pendingConnects.remove(target);
 
-                    ServerInfo def = ProxyServer.getInstance().getServers().get(getPendingConnection().getListener().getFallbackServer());
-                    if (retry && target != def && (getServer() == null || def != getServer().getInfo())) {
+                    ServerInfo def = request.isRetry() ? updateAndGetNextServer(target) : null;
+                    if (def != null && (getServer() == null || def != getServer().getInfo())) {
                         sendMessage(bungee.getTranslation("fallback_lobby"));
-                        connect(def, false, ServerConnectEvent.Reason.LOBBY_FALLBACK);
+                        connect(def, null, true, ServerConnectEvent.Reason.LOBBY_FALLBACK);
                     } else {
-                        if (server == null) {
-                            disconnect(bungee.getTranslation("fallback_kick") + future.cause().getClass().getName());
+                        String message = bungee.getTranslation("fallback_kick") + future.cause().getClass().getName();
+                        if (!hasActiveServer()) {
+                            disconnect(message);
                         } else {
-                            sendMessage(bungee.getTranslation("fallback_kick") + future.cause().getClass().getName());
+                            resetServerJoinQueue();
+                            sendMessage(message);
                         }
                     }
+                    completeRequest(request, ServerConnectRequest.Result.FAIL, future.cause());
                 } else {
                     future.channel().pipeline().get(HandlerBoss.class).setHandler(new ServerConnector(bungee, UserConnection.this, target));
+                    completeRequest(request, ServerConnectRequest.Result.SUCCESS, null);
                 }
             }
         };
         Bootstrap b = new Bootstrap()
                 .channel(PipelineUtils.getChannelType())
-                .group(BungeeCord.getInstance().eventLoops)
+                .group(ch.getHandle().eventLoop())
                 .handler(bungee.unsafe().getBackendChannelInitializer().getChannelInitializer())
-                .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, 5000) // TODO: Configurable
+                .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, request.getConnectTimeout())
                 .remoteAddress(target.getAddress());
         // Windows is bugged, multi homed users will just have to live with random connecting IPs
         if (getPendingConnection().getListener().isSetLocalAddress() && !PlatformDependent.isWindows()) {
             b.localAddress(getPendingConnection().getListener().getHost().getHostString(), 0);
         }
         b.connect().addListener(listener);
+    }
+
+    private void completeRequest(ServerConnectRequest request, ServerConnectRequest.Result result, Throwable error) {
+        if (request.getCallback() == null) {
+            return;
+        }
+
+        try {
+            request.getCallback().done(result, error);
+        } catch (Throwable t) {
+            bungee.getLogger().log(Level.SEVERE, "Error in connect callback for " + getName(), t);
+        }
+    }
+
+    public ServerInfo updateAndGetNextServer(ServerInfo currentTarget) {
+        if (serverJoinQueue == null) {
+            serverJoinQueue = new ArrayDeque<>(getPendingConnection().getListener().getServerPriority());
+        }
+
+        while (!serverJoinQueue.isEmpty()) {
+            ServerInfo candidate = bungee.getServerInfo(serverJoinQueue.remove());
+            // The server that the player has just lost is not worth trying again
+            boolean lost = server != null && server.isObsolete() && Objects.equals(server.getInfo(), candidate);
+            if (candidate != null && !candidate.equals(currentTarget) && !lost) {
+                return candidate;
+            }
+        }
+
+        return null;
+    }
+
+    public void resetServerJoinQueue() {
+        serverJoinQueue = null;
     }
 
     @Override

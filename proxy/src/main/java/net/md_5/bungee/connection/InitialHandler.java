@@ -239,15 +239,14 @@ public class InitialHandler extends PacketHandler implements PendingConnection {
 
         // fire post login event
         bungee.getPluginManager().callEvent(new PostLoginEvent(userCon, server, eventLoopCallback((result, error) -> {
-            userCon.connect(result.getTarget(), true, ServerConnectEvent.Reason.JOIN_PROXY);
+            userCon.connect(result.getTarget(), null, true, ServerConnectEvent.Reason.JOIN_PROXY);
             thisState = State.FINISHED;
         })));
     }
 
     private <T> Callback<T> eventLoopCallback(Callback<T> callback) {
         return (result, error) -> ch.scheduleIfNecessary(() -> {
-            // isClosed() is only set if the proxy closed the connection, so also check if the client did
-            if (!ch.isClosed() && ch.getHandle().isActive()) {
+            if (isConnected()) {
                 callback.done(result, error);
             }
         });
@@ -310,6 +309,11 @@ public class InitialHandler extends PacketHandler implements PendingConnection {
     @Override
     public boolean hasHandshakeFlag(int bit) {
         return bit >= 0 && bit < 62 && (getHandshakeFlags() & (1L << bit)) != 0;
+    }
+
+    @Override
+    public boolean isConnected() {
+        return ch.isConnected();
     }
 
     @Override

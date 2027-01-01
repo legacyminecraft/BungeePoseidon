@@ -49,6 +49,11 @@ public class ServerConnection implements Server {
     }
 
     @Override
+    public boolean isConnected() {
+        return ch.isConnected();
+    }
+
+    @Override
     public InetSocketAddress getAddress() {
         return getInfo().getAddress();
     }

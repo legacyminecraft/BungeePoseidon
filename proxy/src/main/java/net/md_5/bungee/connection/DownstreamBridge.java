@@ -20,7 +20,6 @@ import net.md_5.bungee.protocol.packet.PacketFAPluginMessage;
 import net.md_5.bungee.protocol.packet.PacketFFKick;
 
 import java.io.DataInput;
-import java.util.Objects;
 
 @RequiredArgsConstructor
 public class DownstreamBridge extends PacketHandler {
@@ -31,14 +30,26 @@ public class DownstreamBridge extends PacketHandler {
 
     @Override
     public void exception(Throwable t) throws Exception {
-        ServerInfo def = bungee.getServerInfo(con.getPendingConnection().getListener().getFallbackServer());
-        if (server.getInfo() != def) {
-            server.setObsolete(true);
-            con.connectNow(def, ServerConnectEvent.Reason.SERVER_DOWN_REDIRECT);
-            con.sendMessage(bungee.getTranslation("server_went_down"));
-        } else {
+        if (server.isObsolete()) {
+            // do not perform any actions if the user has already moved
+            return;
+        }
+
+        if (!connectToNextServer()) {
             con.disconnect(Util.exception(t));
         }
+    }
+
+    private boolean connectToNextServer() {
+        ServerInfo def = con.updateAndGetNextServer(server.getInfo());
+        if (def == null) {
+            return false;
+        }
+
+        server.setObsolete(true);
+        con.connect(def, null, true, ServerConnectEvent.Reason.SERVER_DOWN_REDIRECT);
+        con.sendMessage(bungee.getTranslation("server_went_down"));
+        return true;
     }
 
     @Override
@@ -50,7 +61,8 @@ public class DownstreamBridge extends PacketHandler {
         }
         bungee.getPluginManager().callEvent(new ServerDisconnectEvent(con, server.getInfo()));
 
-        if (!server.isObsolete()) {
+        // do not perform any actions if the user has already moved or quit
+        if (!server.isObsolete() && con.isConnected() && !connectToNextServer()) {
             con.disconnect(bungee.getTranslation("lost_connection"));
         }
     }
@@ -102,17 +114,14 @@ public class DownstreamBridge extends PacketHandler {
 
     @Override
     public void handle(PacketFFKick kick) throws Exception {
-        ServerInfo def = bungee.getServerInfo(con.getPendingConnection().getListener().getFallbackServer());
-        if (Objects.equals(server.getInfo(), def)) {
-            def = null;
-        }
+        ServerInfo def = con.updateAndGetNextServer(server.getInfo());
         ServerKickEvent event = bungee.getPluginManager().callEvent(new ServerKickEvent(con, server.getInfo(), kick.getMessage(), def, ServerKickEvent.State.CONNECTED));
+        server.setObsolete(true);
         if (event.isCancelled() && event.getCancelServer() != null) {
             con.connectNow(event.getCancelServer(), ServerConnectEvent.Reason.KICK_REDIRECT);
         } else {
             con.disconnect(event.getKickReason());
         }
-        server.setObsolete(true);
         throw new CancelSendSignal();
     }
 
