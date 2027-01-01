@@ -19,6 +19,7 @@ import java.net.URL;
 import java.net.URLClassLoader;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -74,7 +75,7 @@ public class PluginManager {
      * @param command the command to unregister
      */
     public void unregisterCommand(Command command) {
-        commandMap.values().remove(command);
+        commandMap.values().removeAll(Collections.singleton(command));
         commandsByPlugin.values().remove(command);
     }
 
@@ -85,7 +86,7 @@ public class PluginManager {
      */
     public void unregisterCommands(Plugin plugin) {
         for (Iterator<Command> it = commandsByPlugin.get(plugin).iterator(); it.hasNext(); ) {
-            commandMap.values().remove(it.next());
+            commandMap.values().removeAll(Collections.singleton(it.next()));
             it.remove();
         }
     }
@@ -205,7 +206,7 @@ public class PluginManager {
             if (dependStatus == Boolean.FALSE) {
                 ProxyServer.getInstance().getLogger().log(Level.WARNING, "{0} (required by {1}) is unavailable", new Object[]
                         {
-                                String.valueOf(depend.getName()), plugin.getName()
+                                dependName, plugin.getName()
                         });
                 status = false;
             }
@@ -283,11 +284,11 @@ public class PluginManager {
         eventBus.post(event);
         event.postCall();
 
-        long elapsed = start - System.nanoTime();
-        if (elapsed > 250000) {
-            ProxyServer.getInstance().getLogger().log(Level.WARNING, "Event {0} took more {1}ns to process!", new Object[]
+        long elapsed = System.nanoTime() - start;
+        if (elapsed > 250_000_000) {
+            ProxyServer.getInstance().getLogger().log(Level.WARNING, "Event {0} took {1}ms to process!", new Object[]
                     {
-                            event, elapsed
+                            event, elapsed / 1_000_000
                     });
         }
         return event;

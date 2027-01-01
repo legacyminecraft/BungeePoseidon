@@ -213,7 +213,7 @@ public class ServerListPingEvent extends Event implements Cancellable {
      * @param motd the server message of the day
      */
     public void setMotd(String motd) {
-        Preconditions.checkNotNull(motd != null, "motd cannot be null");
+        Preconditions.checkArgument(motd != null, "motd cannot be null");
         this.motd = motd;
     }
 
