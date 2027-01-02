@@ -2,6 +2,7 @@ package net.md_5.bungee.connection;
 
 import com.google.common.base.Preconditions;
 import com.legacyminecraft.bungeeposeidon.api.profile.PlayerProfile;
+import com.legacyminecraft.bungeeposeidon.forwarding.PlayerDataForwarding;
 import com.legacyminecraft.bungeeposeidon.login.LoginProcessHandler;
 import com.legacyminecraft.bungeeposeidon.profile.MinecraftProfile;
 import com.legacyminecraft.bungeeposeidon.profile.PlayerProfileImpl;
@@ -17,6 +18,7 @@ import net.md_5.bungee.api.ChatColor;
 import net.md_5.bungee.api.ProxyServer;
 import net.md_5.bungee.api.config.ListenerInfo;
 import net.md_5.bungee.api.config.ServerInfo;
+import net.md_5.bungee.api.connection.Connection;
 import net.md_5.bungee.api.connection.PendingConnection;
 import net.md_5.bungee.api.connection.ProxiedPlayer;
 import net.md_5.bungee.api.event.LoginEvent;
@@ -35,7 +37,10 @@ import net.md_5.bungee.protocol.packet.PacketFAPluginMessage;
 import net.md_5.bungee.protocol.packet.PacketFFKick;
 
 import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.HashSet;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executor;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -50,6 +55,8 @@ public class InitialHandler extends PacketHandler implements PendingConnection {
             0, Runtime.getRuntime().availableProcessors(),
             60L, TimeUnit.SECONDS,
             new LinkedBlockingQueue<>());
+
+    private static final int PLUGIN_MESSAGE_FLAG = 1;
 
     private final ProxyServer bungee;
     @Getter
@@ -81,6 +88,8 @@ public class InitialHandler extends PacketHandler implements PendingConnection {
     private volatile boolean hybridAuthRequested = false;
     @Getter
     private volatile boolean authenticated = false;
+    @Getter
+    private final Set<String> registeredChannels = new HashSet<>();
 
     public enum State {
         HANDSHAKE, LOGIN, FINISHING, FINISHED
@@ -188,8 +197,55 @@ public class InitialHandler extends PacketHandler implements PendingConnection {
 
     @Override
     public void handle(PacketFAPluginMessage pluginMessage) throws Exception {
+        if (isProxyOnlyChannel(pluginMessage.getTag())) {
+            return;
+        }
+
         PluginMessageEvent event = new PluginMessageEvent(this, this, pluginMessage.getTag(), pluginMessage.getData().clone());
-        bungee.getPluginManager().callEvent(event);
+        if (!bungee.getPluginManager().callEvent(event).isCancelled()) {
+            relayMessage(pluginMessage);
+        }
+    }
+
+    public void relayMessage(PacketFAPluginMessage message) {
+        String content = new String(message.getData(), StandardCharsets.UTF_8);
+        switch (message.getTag()) {
+            case PacketFAPluginMessage.REGISTER_CHANNEL -> {
+                for (String channel : content.split("\0")) {
+                    Preconditions.checkState(registeredChannels.size() < 128, "Too many registered channels");
+                    Preconditions.checkArgument(channel.length() <= PacketFAPluginMessage.MAX_CHANNEL_LENGTH, "Channel name too long");
+                    registeredChannels.add(channel);
+                }
+            }
+            case PacketFAPluginMessage.UNREGISTER_CHANNEL -> {
+                for (String channel : content.split("\0")) {
+                    registeredChannels.remove(channel);
+                }
+            }
+        }
+    }
+
+    public boolean supportsPluginMessages() {
+        return hasHandshakeFlag(PLUGIN_MESSAGE_FLAG);
+    }
+
+    public static boolean isProxyOnlyChannel(String channel) {
+        return channel.equals(PlayerDataForwarding.CHANNEL) || channel.equals(PacketFAPluginMessage.BUNGEE_CHANNEL);
+    }
+
+    public static void keepProxyChannels(PacketFAPluginMessage message, Connection receiver) {
+        if (!message.getTag().equals(PacketFAPluginMessage.UNREGISTER_CHANNEL)) {
+            return;
+        }
+
+        // The proxy relies on its own channels, so they must stay registered on both sides
+        Set<String> channels = new HashSet<>(message.readChannels());
+        if (channels.removeAll(BungeeCord.getInstance().getChannels())) {
+            if (!channels.isEmpty()) {
+                receiver.unsafe().sendPacket(PacketFAPluginMessage.unregister(channels));
+            }
+            throw new CancelSendSignal();
+        }
     }
 
     private void finish() {

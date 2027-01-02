@@ -1,6 +1,5 @@
 package net.md_5.bungee.connection;
 
-import com.legacyminecraft.bungeeposeidon.forwarding.PlayerDataForwarding;
 import net.md_5.bungee.BungeeCord;
 import net.md_5.bungee.EntityMap;
 import net.md_5.bungee.UserConnection;
@@ -74,7 +73,7 @@ public class UpstreamBridge extends PacketHandler {
 
     @Override
     public void handle(PacketFAPluginMessage pluginMessage) {
-        if (pluginMessage.getTag().equals(PlayerDataForwarding.CHANNEL)) {
+        if (InitialHandler.isProxyOnlyChannel(pluginMessage.getTag())) {
             throw new CancelSendSignal();
         }
 
@@ -82,6 +81,15 @@ public class UpstreamBridge extends PacketHandler {
         if (bungee.getPluginManager().callEvent(event).isCancelled()) {
             throw new CancelSendSignal();
         }
+
+        con.getPendingConnection().relayMessage(pluginMessage);
+
+        // Servers which don't know the packet would disconnect the player
+        if (con.getServer() == null || !con.getServer().getInfo().supportsPluginMessages()) {
+            throw new CancelSendSignal();
+        }
+
+        InitialHandler.keepProxyChannels(pluginMessage, con.getServer());
     }
 
     @Override

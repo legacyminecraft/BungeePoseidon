@@ -12,7 +12,7 @@ import net.md_5.bungee.api.connection.ProxiedPlayer;
 import java.net.InetSocketAddress;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
+import java.util.List;
 import java.util.Objects;
 
 @RequiredArgsConstructor
@@ -43,7 +43,11 @@ public class BungeeServerInfo implements ServerInfo {
     @Synchronized("players")
     @Override
     public Collection<ProxiedPlayer> getPlayers() {
-        return Collections.unmodifiableCollection(players);
+        return List.copyOf(players);
+    }
+
+    public boolean supportsPluginMessages() {
+        return secret != null;
     }
 
     @Override

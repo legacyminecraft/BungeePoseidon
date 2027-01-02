@@ -48,6 +48,7 @@ public interface PendingConnection extends Connection {
      * Known bits:
      * <ul>
      *     <li>{@code 0}: The client has a session and can authenticate
+     *     <li>{@code 1}: The client supports plugin messaging
      *     <li>{@code 30}: The client is Beta Evolutions
      * </ul>
      *

@@ -320,6 +320,8 @@ public final class UserConnection implements ProxiedPlayer {
 
     @Override
     public void sendData(String channel, byte[] data) {
+        PacketFAPluginMessage.validateChannel(channel);
+        PacketFAPluginMessage.validateData(data);
         unsafe().sendPacket(new PacketFAPluginMessage(channel, data));
     }
 

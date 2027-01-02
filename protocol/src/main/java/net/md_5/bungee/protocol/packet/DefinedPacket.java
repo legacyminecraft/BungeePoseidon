@@ -21,8 +21,14 @@ public abstract class DefinedPacket {
     }
 
     public String readString(ByteBuf buf) {
-        // TODO: Check len - use Guava?
+        return readString(buf, Short.MAX_VALUE);
+    }
+
+    public String readString(ByteBuf buf, int maxLen) {
         short len = buf.readShort();
+        if (len > maxLen) {
+            throw new IllegalArgumentException("Cannot receive string longer than " + maxLen + " (got " + len + " characters)");
+        }
         char[] chars = new char[len];
         for (int i = 0; i < len; i++) {
             chars[i] = buf.readChar();

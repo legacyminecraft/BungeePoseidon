@@ -23,6 +23,12 @@ import net.md_5.bungee.protocol.packet.PacketFAPluginMessage;
 import net.md_5.bungee.protocol.packet.PacketFFKick;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.function.Consumer;
 
 @RequiredArgsConstructor
 public class ServerConnector extends PacketHandler {
@@ -36,6 +42,8 @@ public class ServerConnector extends PacketHandler {
     private final BungeeServerInfo target;
     @Getter
     private State thisState = State.LOGIN;
+    private final Set<String> serverChannels = new HashSet<>();
+    private final List<PacketFAPluginMessage> heldPluginMessages = new ArrayList<>();
 
     private enum State {
         LOGIN, FINISHED
@@ -58,6 +66,7 @@ public class ServerConnector extends PacketHandler {
 
         forwardPlayerData();
         channel.write(user.getPendingConnection().getHandshake());
+        updateServerChannels();
         channel.write(user.getPendingConnection().getLogin());
     }
 
@@ -99,6 +108,10 @@ public class ServerConnector extends PacketHandler {
         ServerConnectedEvent event = new ServerConnectedEvent(user, server);
         bungee.getPluginManager().callEvent(event);
 
+        // The channels may have changed while the server was processing the login
+        updateServerChannels();
+
+        DownstreamBridge bridge = new DownstreamBridge(bungee, user, server);
         ServerInfo from;
         synchronized (user.getSwitchMutex()) {
             from = (user.getServer() != null) ? user.getServer().getInfo() : null;
@@ -114,11 +127,21 @@ public class ServerConnector extends PacketHandler {
                 user.unsafe().sendPacket(new Packet9Respawn(oppositeDimension));
                 user.unsafe().sendPacket(new Packet9Respawn(login.getDimension()));
 
+                // The client would otherwise keep the channels of the old server
+                Set<String> oldChannels = new HashSet<>(user.getServer().getRegisteredChannels());
+                oldChannels.removeAll(bungee.getChannels());
+                if (!oldChannels.isEmpty()) {
+                    user.unsafe().sendPacket(PacketFAPluginMessage.unregister(oldChannels));
+                }
+
                 // Remove from old servers
                 user.getServer().setObsolete(true);
                 user.getServer().disconnect("Quitting");
             } else {
                 user.unsafe().sendPacket(login);
+                if (user.getPendingConnection().supportsPluginMessages()) {
+                    registerChannels(user.unsafe()::sendPacket, bungee.getChannels());
+                }
             }
 
             // TODO: Fix this?
@@ -136,14 +159,57 @@ public class ServerConnector extends PacketHandler {
             user.resetServerJoinQueue();
 
             user.setServer(server);
-            ch.getHandle().pipeline().get(HandlerBoss.class).setHandler(new DownstreamBridge(bungee, user, server));
+            ch.getHandle().pipeline().get(HandlerBoss.class).setHandler(bridge);
         }
 
         bungee.getPluginManager().callEvent(new ServerSwitchEvent(user, from));
 
         thisState = State.FINISHED;
 
+        for (PacketFAPluginMessage pluginMessage : heldPluginMessages) {
+            try {
+                bridge.handle(pluginMessage);
+                user.unsafe().sendPacket(pluginMessage);
+            } catch (CancelSendSignal ignored) {
+            }
+        }
+
         throw new CancelSendSignal();
+    }
+
+    @Override
+    public void handle(PacketFAPluginMessage pluginMessage) throws Exception {
+        // The user may still be on another server, so hold messages back until the login has finished
+        heldPluginMessages.add(pluginMessage);
+        throw new CancelSendSignal();
+    }
+
+    private void updateServerChannels() {
+        if (!target.supportsPluginMessages()) {
+            return;
+        }
+
+        Set<String> channels = new HashSet<>(bungee.getChannels());
+        channels.addAll(user.getPendingConnection().getRegisteredChannels());
+
+        Set<String> removed = new HashSet<>(serverChannels);
+        removed.removeAll(channels);
+        if (!removed.isEmpty()) {
+            ch.write(PacketFAPluginMessage.unregister(removed));
+        }
+
+        Set<String> added = new HashSet<>(channels);
+        added.removeAll(serverChannels);
+        registerChannels(ch::write, added);
+
+        serverChannels.clear();
+        serverChannels.addAll(channels);
+    }
+
+    private static void registerChannels(Consumer<PacketFAPluginMessage> receiver, Collection<String> channels) {
+        if (!channels.isEmpty()) {
+            receiver.accept(PacketFAPluginMessage.register(channels));
+        }
     }
 
     @Override

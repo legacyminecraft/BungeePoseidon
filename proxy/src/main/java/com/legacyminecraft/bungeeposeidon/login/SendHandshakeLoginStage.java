@@ -6,6 +6,7 @@ import net.md_5.bungee.BungeeCord;
 import net.md_5.bungee.api.event.PlayerHandshakeEvent;
 import net.md_5.bungee.connection.InitialHandler;
 import net.md_5.bungee.protocol.packet.Packet2Handshake;
+import net.md_5.bungee.protocol.packet.PacketFAPluginMessage;
 
 import java.security.SecureRandom;
 
@@ -25,13 +26,17 @@ public final class SendHandshakeLoginStage implements LoginStage {
                 && BungeeCord.getInstance().config.isHybridAuth()
                 && initialHandler.hasHandshakeFlag(0));
 
+        String serverId = "-";
         if (initialHandler.isOnlineMode() || initialHandler.isHybridAuthRequested()) {
-            initialHandler.setServerId(Long.toHexString(RANDOM.nextLong()));
-            initialHandler.unsafe().sendPacket(new Packet2Handshake(initialHandler.getServerId()));
-        } else {
-            initialHandler.unsafe().sendPacket(new Packet2Handshake("-"));
+            serverId = Long.toHexString(RANDOM.nextLong());
+            initialHandler.setServerId(serverId);
         }
 
         initialHandler.setThisState(InitialHandler.State.LOGIN);
+        initialHandler.unsafe().sendPacket(new Packet2Handshake(serverId));
+
+        if (initialHandler.supportsPluginMessages()) {
+            initialHandler.unsafe().sendPacket(PacketFAPluginMessage.register(BungeeCord.getInstance().getChannels()));
+        }
     }
 }
