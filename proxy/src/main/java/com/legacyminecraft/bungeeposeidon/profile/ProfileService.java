@@ -5,6 +5,7 @@ import com.google.gson.JsonArray;
 import com.legacyminecraft.bungeeposeidon.service.ServiceClient;
 import com.legacyminecraft.bungeeposeidon.service.ServiceClientException;
 import com.legacyminecraft.bungeeposeidon.service.ServiceClientHttpException;
+import net.md_5.bungee.BungeeCord;
 import net.md_5.bungee.util.CaseInsensitiveSet;
 
 import java.net.URLEncoder;
@@ -31,7 +32,7 @@ public final class ProfileService {
 
     public MinecraftProfile lookupProfileByName(String name) throws ProfileNotFoundException, ServiceClientException {
         try {
-            String url = "https://api.minecraftservices.com/minecraft/profile/lookup/name/" + encode(name);
+            String url = BungeeCord.getInstance().config.getProfileLookupByNameUrl().replace("{name}", encode(name));
             return this.client.get(url, MinecraftProfile.class);
         } catch (ServiceClientException e) {
             if (e instanceof ServiceClientHttpException http &&
@@ -45,7 +46,7 @@ public final class ProfileService {
 
     public MinecraftProfile lookupProfileById(UUID id) throws ProfileNotFoundException, ServiceClientException {
         try {
-            String url = "https://api.minecraftservices.com/minecraft/profile/lookup/" + encode(UuidUtil.toUndashedString(id));
+            String url = BungeeCord.getInstance().config.getProfileLookupByIdUrl().replace("{uuid}", encode(UuidUtil.toUndashedString(id)));
             return this.client.get(url, MinecraftProfile.class);
         } catch (ServiceClientException e) {
             if (e instanceof ServiceClientHttpException http && http.getResponse().statusCode() == 404) {
@@ -57,7 +58,7 @@ public final class ProfileService {
     }
 
     public void lookupProfilesByNames(Collection<String> names, ProfileLookupCallback callback) {
-        String url = "https://api.minecraftservices.com/minecraft/profile/lookup/bulk/byname";
+        String url = BungeeCord.getInstance().config.getProfileLookupBulkByNameUrl();
         for (List<String> subList : Iterables.partition(names, ENTRIES_PER_PAGE)) {
             JsonArray array = new JsonArray();
             subList.forEach(array::add);

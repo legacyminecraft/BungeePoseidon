@@ -43,6 +43,9 @@ public class BungeeConfiguration {
     private int throttle = 4000;
 
     private ProfileLookupMethod profileLookupMethod = ProfileLookupMethod.GET;
+    private String profileLookupByNameUrl = "https://api.minecraftservices.com/minecraft/profile/lookup/name/{name}";
+    private String profileLookupByIdUrl = "https://api.minecraftservices.com/minecraft/profile/lookup/{uuid}";
+    private String profileLookupBulkByNameUrl = "https://api.minecraftservices.com/minecraft/profile/lookup/bulk/byname";
     private boolean allowOfflineAccounts = true;
     private boolean prefixOfflineUsernames = false;
     private boolean useLegacyUuidGeneration = false;
@@ -64,6 +67,9 @@ public class BungeeConfiguration {
         disabledCommands = new CaseInsensitiveSet((Collection<String>) adapter.getList("disabled_commands", Arrays.asList("find")));
 
         profileLookupMethod = ProfileLookupMethod.valueOf(adapter.getString("profile_lookup_method", profileLookupMethod.name()));
+        profileLookupByNameUrl = adapter.getString("profile_lookup_by_name_url", profileLookupByNameUrl);
+        profileLookupByIdUrl = adapter.getString("profile_lookup_by_id_url", profileLookupByIdUrl);
+        profileLookupBulkByNameUrl = adapter.getString("profile_lookup_bulk_by_name_url", profileLookupBulkByNameUrl);
         allowOfflineAccounts = adapter.getBoolean("allow_offline_accounts", allowOfflineAccounts);
         prefixOfflineUsernames = adapter.getBoolean("prefix_offline_usernames", prefixOfflineUsernames);
         useLegacyUuidGeneration = adapter.getBoolean("use_legacy_uuid_generation", useLegacyUuidGeneration);
