@@ -59,4 +59,9 @@ public class ConsoleCommandSender implements CommandSender {
     public void setPermission(String permission, boolean value) {
         throw new UnsupportedOperationException("Console has all permissions");
     }
+
+    @Override
+    public Collection<String> getPermissions() {
+        return Collections.emptySet();
+    }
 }

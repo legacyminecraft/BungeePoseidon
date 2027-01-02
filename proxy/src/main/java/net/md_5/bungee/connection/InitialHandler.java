@@ -382,6 +382,7 @@ public class InitialHandler extends PacketHandler implements PendingConnection {
         return unsafe;
     }
 
+    @Override
     public void setOnlineMode(boolean onlineMode) {
         Preconditions.checkState(thisState == State.HANDSHAKE, "Can only set online mode status whilst handshaking");
         this.onlineMode = onlineMode;

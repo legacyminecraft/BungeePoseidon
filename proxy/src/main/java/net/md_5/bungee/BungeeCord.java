@@ -1,5 +1,6 @@
 package net.md_5.bungee;
 
+import com.google.common.base.Preconditions;
 import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import com.legacyminecraft.bungeeposeidon.BungeeBuildInformation;
 import com.legacyminecraft.bungeeposeidon.api.ping.ServerIcon;
@@ -65,8 +66,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.text.MessageFormat;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Map;
 import java.util.MissingResourceException;
 import java.util.ResourceBundle;
@@ -79,6 +82,7 @@ import java.util.concurrent.locks.ReadWriteLock;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import java.util.stream.Collectors;
 
 /**
  * Main BungeeCord proxy class.
@@ -213,6 +217,8 @@ public class BungeeCord extends ProxyServer {
 
         pluginsFolder.mkdir();
         pluginManager.detectPlugins(pluginsFolder);
+
+        pluginManager.loadPlugins();
         config.load();
         for (ListenerInfo info : config.getListeners()) {
             if (!info.isForceDefault() && reconnectHandler == null) {
@@ -223,7 +229,7 @@ public class BungeeCord extends ProxyServer {
         isRunning = true;
 
         profileCache.load();
-        pluginManager.loadAndEnablePlugins();
+        pluginManager.enablePlugins();
         if (config.getThrottle() > 0) {
             connectionThrottle = new ConnectionThrottle(config.getThrottle());
         }
@@ -283,6 +289,13 @@ public class BungeeCord extends ProxyServer {
 
     @Override
     public void stop() {
+        stop(getTranslation("restart"));
+    }
+
+    @Override
+    public void stop(String reason) {
+        Preconditions.checkNotNull(reason, "reason");
+
         new Thread("Shutdown Thread") {
             @Override
             public void run() {
@@ -295,10 +308,15 @@ public class BungeeCord extends ProxyServer {
                 try {
                     getLogger().info("Disconnecting " + connections.size() + " connections");
                     for (UserConnection user : connections.values()) {
-                        user.disconnect(getTranslation("restart"));
+                        user.disconnect(reason);
                     }
                 } finally {
                     connectionLock.readLock().unlock();
+                }
+
+                try {
+                    Thread.sleep(500);
+                } catch (InterruptedException ex) {
                 }
 
                 getLogger().info("Closing IO threads");
@@ -410,6 +428,21 @@ public class BungeeCord extends ProxyServer {
         } finally {
             connectionLock.readLock().unlock();
         }
+    }
+
+    @Override
+    public Collection<ProxiedPlayer> matchPlayer(String match) {
+        Preconditions.checkNotNull(match, "match");
+
+        ProxiedPlayer exactMatch = getPlayer(match);
+        if (exactMatch != null) {
+            return Collections.singleton(exactMatch);
+        }
+
+        String prefix = match.toLowerCase(Locale.ROOT);
+        return getPlayers().stream()
+                .filter(player -> player.getName().toLowerCase(Locale.ROOT).startsWith(prefix))
+                .collect(Collectors.toSet());
     }
 
     @Override

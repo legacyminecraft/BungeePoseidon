@@ -1,5 +1,6 @@
 package net.md_5.bungee.api.plugin;
 
+import com.google.common.base.Preconditions;
 import net.md_5.bungee.api.ProxyServer;
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
@@ -11,7 +12,6 @@ import org.objectweb.asm.commons.SimpleRemapper;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import java.net.URISyntaxException;
 import java.net.URL;
 import java.net.URLClassLoader;
 import java.nio.charset.StandardCharsets;
@@ -43,14 +43,19 @@ public class PluginClassloader extends URLClassLoader {
         ClassLoader.registerAsParallelCapable();
     }
 
+    private final ProxyServer proxy;
+    private final PluginDescription desc;
     private final URL jarUrl;
     private final JarFile jar;
     private final Manifest manifest;
+    private Plugin plugin;
 
-    public PluginClassloader(URL[] urls) throws IOException, URISyntaxException {
-        super(urls);
-        this.jarUrl = urls[0];
-        this.jar = new JarFile(new File(this.jarUrl.toURI()), true, ZipFile.OPEN_READ, JarFile.runtimeVersion());
+    public PluginClassloader(ProxyServer proxy, PluginDescription desc, File file) throws IOException {
+        super(new URL[]{file.toURI().toURL()});
+        this.proxy = proxy;
+        this.desc = desc;
+        this.jarUrl = file.toURI().toURL();
+        this.jar = new JarFile(file, true, ZipFile.OPEN_READ, JarFile.runtimeVersion());
         this.manifest = this.jar.getManifest();
         allLoaders.add(this);
     }
@@ -96,7 +101,7 @@ public class PluginClassloader extends URLClassLoader {
         try {
             classBytes = remap(path, classBytes);
         } catch (Exception e) {
-            ProxyServer.getInstance().getLogger().log(Level.SEVERE, "Error trying to remap class " + path, e);
+            this.proxy.getLogger().log(Level.SEVERE, "Error trying to remap class " + path, e);
         }
 
         int packageEnd = name.lastIndexOf('.');
@@ -106,6 +111,15 @@ public class PluginClassloader extends URLClassLoader {
 
         CodeSource codeSource = new CodeSource(this.jarUrl, entry.getCodeSigners());
         return defineClass(name, classBytes, 0, classBytes.length, codeSource);
+    }
+
+    void init(Plugin plugin) {
+        Preconditions.checkArgument(plugin != null, "plugin");
+        Preconditions.checkArgument(plugin.getClass().getClassLoader() == this, "Plugin has incorrect ClassLoader");
+        Preconditions.checkState(this.plugin == null, "Plugin already initialized!");
+
+        this.plugin = plugin;
+        plugin.init(this.proxy, this.desc);
     }
 
     private void definePackageIfAbsent(String name) {

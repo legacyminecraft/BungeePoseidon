@@ -63,4 +63,12 @@ public interface CommandSender {
      * @param value the value of the node
      */
     public void setPermission(String permission, boolean value);
+
+    /**
+     * Get all permissions which this sender has. This returns an unmodifiable
+     * collection.
+     *
+     * @return the senders permissions
+     */
+    public Collection<String> getPermissions();
 }

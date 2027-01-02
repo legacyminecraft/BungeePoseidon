@@ -164,6 +164,13 @@ public abstract class ProxyServer {
     public abstract void stop();
 
     /**
+     * Gracefully mark this instance for shutdown.
+     *
+     * @param reason the reason for stopping. This will be shown to players.
+     */
+    public abstract void stop(String reason);
+
+    /**
      * Start this instance so that it may accept connections.
      *
      * @throws Exception any exception thrown during startup causing the
@@ -266,6 +273,20 @@ public abstract class ProxyServer {
      * @return the set of disabled commands
      */
     public abstract Collection<String> getDisabledCommands();
+
+    /**
+     * Attempts to match any players with the given name, and returns a list of
+     * all possible matches.
+     * <p>
+     * The exact algorithm to use to match players is implementation specific,
+     * but in general you can expect this method to return players whose names
+     * begin with the specified prefix.
+     *
+     * @param match the (partial) name to match
+     * @return list of all possible players, singleton if there is an exact
+     *     match
+     */
+    public abstract Collection<ProxiedPlayer> matchPlayer(String match);
 
     /**
      * Get the unsafe methods of this class.

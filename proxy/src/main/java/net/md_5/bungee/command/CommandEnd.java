@@ -1,6 +1,7 @@
 package net.md_5.bungee.command;
 
 import net.md_5.bungee.BungeeCord;
+import net.md_5.bungee.api.ChatColor;
 import net.md_5.bungee.api.CommandSender;
 import net.md_5.bungee.api.plugin.Command;
 
@@ -15,6 +16,10 @@ public class CommandEnd extends Command {
 
     @Override
     public void execute(CommandSender sender, String[] args) {
-        BungeeCord.getInstance().stop();
+        if (args.length == 0) {
+            BungeeCord.getInstance().stop();
+        } else {
+            BungeeCord.getInstance().stop(ChatColor.translateAlternateColorCodes('&', String.join(" ", args)));
+        }
     }
 }

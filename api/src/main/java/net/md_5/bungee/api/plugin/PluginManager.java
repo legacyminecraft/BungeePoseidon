@@ -11,20 +11,24 @@ import net.md_5.bungee.api.ProxyServer;
 import net.md_5.bungee.api.connection.ProxiedPlayer;
 import net.md_5.bungee.event.EventBus;
 import net.md_5.bungee.event.EventHandler;
+import org.yaml.snakeyaml.LoaderOptions;
 import org.yaml.snakeyaml.Yaml;
+import org.yaml.snakeyaml.constructor.Constructor;
+import org.yaml.snakeyaml.introspector.PropertyUtils;
 
 import java.io.File;
 import java.io.InputStream;
 import java.lang.reflect.Method;
-import java.net.URL;
 import java.net.URLClassLoader;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.Stack;
 import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
@@ -42,7 +46,7 @@ public class PluginManager {
     /*========================================================================*/
     private final ProxyServer proxy;
     /*========================================================================*/
-    private final Yaml yaml = new Yaml();
+    private final Yaml yaml;
     private final EventBus eventBus;
     private final Map<String, Plugin> plugins = new LinkedHashMap<>();
     private final Map<String, Command> commandMap = new HashMap<>();
@@ -53,6 +57,14 @@ public class PluginManager {
     @SuppressWarnings("unchecked")
     public PluginManager(ProxyServer proxy) {
         this.proxy = proxy;
+
+        // Ignore unknown entries in the plugin descriptions
+        Constructor yamlConstructor = new Constructor(new LoaderOptions());
+        PropertyUtils propertyUtils = yamlConstructor.getPropertyUtils();
+        propertyUtils.setSkipMissingProperties(true);
+        yamlConstructor.setPropertyUtils(propertyUtils);
+        yaml = new Yaml(yamlConstructor);
+
         eventBus = new EventBus(proxy.getLogger());
     }
 
@@ -133,9 +145,8 @@ public class PluginManager {
             return false;
         }
 
-        String permission = command.getPermission();
-        if (permission != null && !permission.isEmpty() && !sender.hasPermission(permission)) {
-            sender.sendMessage(proxy.getTranslation("no_permission"));
+        if (!command.hasPermission(sender)) {
+            sender.sendMessage((command.getPermissionMessage() == null) ? proxy.getTranslation("no_permission") : command.getPermissionMessage());
             return true;
         }
 
@@ -168,7 +179,7 @@ public class PluginManager {
         return plugins.get(name);
     }
 
-    public void loadAndEnablePlugins() {
+    public void loadPlugins() {
         Map<PluginDescription, Boolean> pluginStatuses = new HashMap<>();
         for (Map.Entry<String, PluginDescription> entry : toLoad.entrySet()) {
             PluginDescription plugin = entry.getValue();
@@ -178,7 +189,9 @@ public class PluginManager {
         }
         toLoad.clear();
         toLoad = null;
+    }
 
+    public void enablePlugins() {
         for (Plugin plugin : plugins.values()) {
             try {
                 plugin.onEnable();
@@ -197,11 +210,16 @@ public class PluginManager {
             return pluginStatuses.get(plugin);
         }
 
+        // combine all dependencies for 'for loop'
+        Set<String> dependencies = new HashSet<>();
+        dependencies.addAll(plugin.getDepends());
+        dependencies.addAll(plugin.getSoftDepends());
+
         // success status
         boolean status = true;
 
         // try to load dependencies first
-        for (String dependName : plugin.getDepends()) {
+        for (String dependName : dependencies) {
             PluginDescription depend = toLoad.get(dependName);
             Boolean dependStatus = (depend != null) ? pluginStatuses.get(depend) : Boolean.FALSE;
 
@@ -221,7 +239,7 @@ public class PluginManager {
                 }
             }
 
-            if (dependStatus == Boolean.FALSE) {
+            if (dependStatus == Boolean.FALSE && plugin.getDepends().contains(dependName)) { // only fail if this wasn't a soft dependency
                 ProxyServer.getInstance().getLogger().log(Level.WARNING, "{0} (required by {1}) is unavailable", new Object[]
                         {
                                 dependName, plugin.getName()
@@ -237,14 +255,10 @@ public class PluginManager {
         // do actual loading
         if (status) {
             try {
-                URLClassLoader loader = new PluginClassloader(new URL[]
-                        {
-                                plugin.getFile().toURI().toURL()
-                        });
+                URLClassLoader loader = new PluginClassloader(proxy, plugin, plugin.getFile());
                 Class<?> main = loader.loadClass(plugin.getMain());
                 Plugin clazz = (Plugin) main.getDeclaredConstructor().newInstance();
 
-                clazz.init(proxy, plugin);
                 plugins.put(plugin.getName(), clazz);
                 clazz.onLoad();
                 ProxyServer.getInstance().getLogger().log(Level.INFO, "Loaded plugin {0} version {1} by {2}", new Object[]
@@ -252,7 +266,7 @@ public class PluginManager {
                                 plugin.getName(), plugin.getVersion(), plugin.getAuthor()
                         });
             } catch (Throwable t) {
-                proxy.getLogger().log(Level.WARNING, "Error enabling plugin " + plugin.getName(), t);
+                proxy.getLogger().log(Level.WARNING, "Error loading plugin " + plugin.getName(), t);
             }
         }
 
@@ -272,11 +286,17 @@ public class PluginManager {
         for (File file : folder.listFiles()) {
             if (file.isFile() && file.getName().endsWith(".jar")) {
                 try (JarFile jar = new JarFile(file)) {
-                    JarEntry pdf = jar.getJarEntry("plugin.yml");
-                    Preconditions.checkNotNull(pdf, "Plugin must have a plugin.yml");
+                    JarEntry pdf = jar.getJarEntry("bungee.yml");
+                    if (pdf == null) {
+                        pdf = jar.getJarEntry("plugin.yml");
+                    }
+                    Preconditions.checkNotNull(pdf, "Plugin must have a plugin.yml or bungee.yml");
 
                     try (InputStream in = jar.getInputStream(pdf)) {
                         PluginDescription desc = yaml.loadAs(in, PluginDescription.class);
+                        Preconditions.checkNotNull(desc.getName(), "Plugin from %s has no name", file);
+                        Preconditions.checkNotNull(desc.getMain(), "Plugin from %s has no main", file);
+
                         desc.setFile(file);
                         toLoad.put(desc.getName(), desc);
                     }
@@ -349,5 +369,14 @@ public class PluginManager {
             eventBus.unregister(it.next());
             it.remove();
         }
+    }
+
+    /**
+     * Get an unmodifiable collection of all registered commands.
+     *
+     * @return commands
+     */
+    public Collection<Map.Entry<String, Command>> getCommands() {
+        return Collections.unmodifiableCollection(commandMap.entrySet());
     }
 }

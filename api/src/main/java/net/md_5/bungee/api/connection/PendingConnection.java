@@ -1,6 +1,7 @@
 package net.md_5.bungee.api.connection;
 
 import net.md_5.bungee.api.config.ListenerInfo;
+import net.md_5.bungee.api.event.PlayerHandshakeEvent;
 
 import java.util.UUID;
 
@@ -36,6 +37,28 @@ public interface PendingConnection extends Connection {
      * @return the accepting listener
      */
     ListenerInfo getListener();
+
+    /**
+     * Get this connection's online mode.
+     * <p>
+     * See {@link #setOnlineMode(boolean)} for a description of how this option
+     * works.
+     *
+     * @return the online mode
+     */
+    boolean isOnlineMode();
+
+    /**
+     * Set this connection's online mode.
+     * <p>
+     * May be called only during the {@link PlayerHandshakeEvent} to set the
+     * online mode configuration setting for this connection only (i.e. whether
+     * or not the client will be treated as if it is connecting to an online
+     * mode server).
+     *
+     * @param onlineMode status
+     */
+    void setOnlineMode(boolean onlineMode);
 
     /**
      * Returns the flag bitmask the client appended to its handshake name after
